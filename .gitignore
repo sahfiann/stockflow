@@ -1,0 +1,18 @@
+# AI & IDE configuration
+.agent/
+.gemini/
+.cursor/
+.windsurf/
+
+# Go binaries and test outputs
+*.exe
+*.test
+*.out
+backend/bin/
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+
+# Local environment files
+.env
