@@ -33,14 +33,14 @@ PostgreSQL's initialization scripts run only when its data directory is empty. R
 
 ## Running Tests
 
-Start the PostgreSQL service before running the backend integration tests. From the repository root:
+Start PostgreSQL before running the backend tests. The suite includes PostgreSQL-backed stock/order tests and concurrent-order checks.
 
 ```sh
 cd backend
-go test -race -v ./...
+go test -race ./...
 ```
 
-Run the frontend tests and production build:
+Run the frontend Vitest unit tests and production type-check/build:
 
 ```sh
 cd frontend
@@ -87,11 +87,18 @@ curl -fsS -X POST "$API/api/orders/$ORDER_ID/cancel"
 
 ## Design Decisions
 
-- **Integer IDR values:** Product prices, order line prices, and order totals use PostgreSQL `INTEGER` values rather than floating point, avoiding fractional currency and rounding drift. The stock valuation aggregate widens operands before multiplying and summing (`SUM(price::BIGINT * stock::BIGINT)`) so the intermediate product does not overflow a 32-bit integer.
-- **Movement-derived timestamps:** `last_movement_at` is calculated from `MAX(created_at)` in `stock_movements` for each product. It is not a separately maintained product field, so it remains consistent with the movement ledger; products without movements return `null`.
-- **Atomic order creation:** The repository creates an order inside a `pgx.Tx`. Each stock decrement is a conditional `UPDATE ... WHERE stock >= $1`, so concurrent orders cannot oversell a product. Items are processed in alphabetical SKU order to reduce deadlocks when transactions touch multiple product rows. Prices and totals are read/calculated server-side, and stock movement rows commit in the same transaction.
-- **Safe cancellation:** Cancellation locks the sales-order row using `SELECT ... FOR UPDATE`. It rejects repeat cancellation and restores all item quantities while recording inbound movements within the same transaction.
-- **Centralized frontend errors:** The shared `ApiClientError` in the frontend API client carries HTTP status and application error codes (and stock details such as SKU and available quantity). Components use the shared client instead of parsing each endpoint's error response independently.
+### Backend (Go + PostgreSQL)
+
+- **API surface:** `GET /api/products` lists/searches/filters the catalog; `POST`, `PUT /api/products/{id}`, and `DELETE /api/products/{id}` create, update, and delete products. `POST /api/products/{id}/stock` adjusts stock and records a movement; `GET /api/products/{id}/movements` returns its ledger. `POST /api/orders` creates an order, `GET /api/orders/{id}` reads it, and `POST /api/orders/{id}/cancel` cancels it and restores stock.
+- **Atomic stock and concurrency:** Stock adjustments and order creation update products and insert `stock_movements` rows inside `pgx.Tx` transactions. Outbound adjustments use a guarded `UPDATE ... WHERE id = $2 AND stock >= $1`; order creation uses `UPDATE ... WHERE sku = $2 AND is_active = TRUE AND stock >= $1`. PostgreSQL row locks serialize concurrent updates and the guard is checked as part of the update, preventing stock from becoming negative. Order items are processed in alphabetical SKU order to reduce deadlocks across multi-product transactions.
+- **Cancellation locking:** Cancellation locks the order using `SELECT ... FOR UPDATE`, rejects an already-cancelled order, and restores stock plus inbound movement rows in the same transaction.
+- **Movement-derived timestamps:** Catalog and product-update queries derive `last_movement_at` from `MAX(created_at)` in `stock_movements` (or return `null` when no movement exists); a stock-adjustment response uses the timestamp returned by its newly inserted movement. The value is not stored separately on the product.
+- **Integer IDR values:** Product prices and order totals use PostgreSQL `INTEGER` values, avoiding floating-point currency rounding. Stock valuation widens the operands before multiplication and summation with `SUM(price::BIGINT * stock::BIGINT)` to avoid 32-bit intermediate overflow.
+
+### Frontend (React + TypeScript)
+
+- **Typed API boundary:** The app uses strict TypeScript (`strict: true`). React API requests go through `frontend/src/api/client.ts`, which centralizes `fetch`, JSON handling, and parsing of the backend `{ "error": { ... } }` envelope into `ApiClientError`.
+- **Visible server errors:** HTTP `400` validation messages are retained by `ApiClientError` and shown in the relevant form or operation alert. For HTTP `409 INSUFFICIENT_STOCK`, the order form highlights the failed SKU and displays the server-reported available quantity; the stock-adjustment modal displays the available quantity in the selected product context.
 
 ## What I Would Improve Next
 
