@@ -18,10 +18,11 @@ func NewProductHandler(svc *service.ProductService) *ProductHandler {
 	return &ProductHandler{svc: svc}
 }
 
-// List handles GET /api/products?search=&page=&limit=.
+// List handles GET /api/products?search=&filter=&page=&limit=.
 func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	search := q.Get("search")
+	filter := q.Get("filter")
 
 	page := 0
 	if rawPage := q.Get("page"); rawPage != "" {
@@ -43,7 +44,7 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 		limit = parsed
 	}
 
-	resp, err := h.svc.List(r.Context(), search, page, limit)
+	resp, err := h.svc.List(r.Context(), search, filter, page, limit)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -36,8 +36,8 @@ func escapeILIKE(input string) string {
 	return replacer.Replace(input)
 }
 
-// List returns paginated products matching optional search text along with catalog summary metrics.
-func (r *ProductRepository) List(ctx context.Context, search string, page, limit int) (model.ProductListResponse, error) {
+// List returns paginated products matching optional search and filter values with catalog summary metrics.
+func (r *ProductRepository) List(ctx context.Context, search, filter string, page, limit int) (model.ProductListResponse, error) {
 	resp := model.ProductListResponse{
 		Data:  []model.Product{},
 		Page:  page,
@@ -53,8 +53,14 @@ func (r *ProductRepository) List(ctx context.Context, search string, page, limit
 		SELECT COUNT(*)
 		FROM products
 		WHERE ($1 = '' OR sku ILIKE $1 ESCAPE '\' OR name ILIKE $1 ESCAPE '\')
+		  AND (
+			$2 = 'all'
+			OR ($2 = 'active' AND is_active = TRUE)
+			OR ($2 = 'inactive' AND is_active = FALSE)
+			OR ($2 = 'low_stock' AND stock <= 10)
+		  )
 	`
-	if err := r.pool.QueryRow(ctx, countQuery, pattern).Scan(&resp.Total); err != nil {
+	if err := r.pool.QueryRow(ctx, countQuery, pattern, filter).Scan(&resp.Total); err != nil {
 		return resp, fmt.Errorf("count products: %w", err)
 	}
 
@@ -62,7 +68,7 @@ func (r *ProductRepository) List(ctx context.Context, search string, page, limit
 		SELECT
 			COUNT(*) AS total_products,
 			COUNT(*) FILTER (WHERE is_active = TRUE) AS active_products,
-			COALESCE(SUM(price * stock), 0) AS total_stock_value,
+			COALESCE(SUM(price::BIGINT * stock::BIGINT), 0) AS total_stock_value,
 			COUNT(*) FILTER (WHERE stock <= $1) AS low_stock_count
 		FROM products
 	`
@@ -93,10 +99,16 @@ func (r *ProductRepository) List(ctx context.Context, search string, page, limit
 			GROUP BY product_id
 		) sm ON sm.product_id = p.id
 		WHERE ($1 = '' OR p.sku ILIKE $1 ESCAPE '\' OR p.name ILIKE $1 ESCAPE '\')
+		  AND (
+			$2 = 'all'
+			OR ($2 = 'active' AND p.is_active = TRUE)
+			OR ($2 = 'inactive' AND p.is_active = FALSE)
+			OR ($2 = 'low_stock' AND p.stock <= 10)
+		  )
 		ORDER BY p.id ASC
-		LIMIT $2 OFFSET $3
+		LIMIT $3 OFFSET $4
 	`
-	rows, err := r.pool.Query(ctx, listQuery, pattern, limit, offset)
+	rows, err := r.pool.Query(ctx, listQuery, pattern, filter, limit, offset)
 	if err != nil {
 		return resp, fmt.Errorf("query products: %w", err)
 	}

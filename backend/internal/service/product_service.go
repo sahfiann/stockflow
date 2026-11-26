@@ -25,12 +25,18 @@ func NewProductService(repo *repository.ProductRepository) *ProductService {
 }
 
 // List validates pagination parameters and delegates catalog retrieval.
-func (s *ProductService) List(ctx context.Context, search string, page, limit int) (model.ProductListResponse, error) {
+func (s *ProductService) List(ctx context.Context, search, filter string, page, limit int) (model.ProductListResponse, error) {
 	if page == 0 {
 		page = defaultPage
 	}
 	if limit == 0 {
 		limit = defaultLimit
+	}
+	if filter == "" {
+		filter = "all"
+	}
+	if filter != "all" && filter != "active" && filter != "inactive" && filter != "low_stock" {
+		return model.ProductListResponse{}, model.NewValidationError("filter must be all, active, inactive, or low_stock")
 	}
 	if page < 1 {
 		return model.ProductListResponse{}, model.NewValidationError("page must be greater than or equal to 1")
@@ -39,7 +45,7 @@ func (s *ProductService) List(ctx context.Context, search string, page, limit in
 		return model.ProductListResponse{}, model.NewValidationError("limit must be between 1 and 100")
 	}
 
-	return s.repo.List(ctx, strings.TrimSpace(search), page, limit)
+	return s.repo.List(ctx, strings.TrimSpace(search), filter, page, limit)
 }
 
 // Create validates input and creates a new product.
