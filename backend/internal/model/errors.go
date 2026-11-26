@@ -6,13 +6,14 @@ import (
 )
 
 const (
-	ErrCodeValidation        = "VALIDATION_ERROR"
-	ErrCodeNotFound          = "NOT_FOUND"
-	ErrCodeConflict          = "CONFLICT"
-	ErrCodeDuplicateSKU      = "DUPLICATE_SKU"
-	ErrCodeProductHasHistory = "PRODUCT_HAS_HISTORY"
-	ErrCodeInsufficientStock = "INSUFFICIENT_STOCK"
-	ErrCodeInternal          = "INTERNAL_ERROR"
+	ErrCodeValidation           = "VALIDATION_ERROR"
+	ErrCodeNotFound             = "NOT_FOUND"
+	ErrCodeConflict             = "CONFLICT"
+	ErrCodeDuplicateSKU         = "DUPLICATE_SKU"
+	ErrCodeProductHasHistory    = "PRODUCT_HAS_HISTORY"
+	ErrCodeInsufficientStock    = "INSUFFICIENT_STOCK"
+	ErrCodeOrderAlreadyCancelled = "ORDER_ALREADY_CANCELLED"
+	ErrCodeInternal             = "INTERNAL_ERROR"
 )
 
 // ErrorDetail represents the standardized API error payload.
@@ -99,6 +100,17 @@ func NewInsufficientStockError(sku string, available int) *AppError {
 			Code:      ErrCodeInsufficientStock,
 			SKU:       sku,
 			Available: &avail,
+		},
+	}
+}
+
+// NewOrderAlreadyCancelledError builds a 409 Conflict AppError when cancelling a cancelled order.
+func NewOrderAlreadyCancelledError(orderID int) *AppError {
+	return &AppError{
+		Status: http.StatusConflict,
+		Detail: ErrorDetail{
+			Code:    ErrCodeOrderAlreadyCancelled,
+			Message: fmt.Sprintf("order %d is already cancelled", orderID),
 		},
 	}
 }

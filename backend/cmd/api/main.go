@@ -37,6 +37,10 @@ func main() {
 	productSvc := service.NewProductService(productRepo)
 	productHandler := handler.NewProductHandler(productSvc)
 
+	orderRepo := repository.NewOrderRepository(pool)
+	orderSvc := service.NewOrderService(orderRepo)
+	orderHandler := handler.NewOrderHandler(orderSvc)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -49,6 +53,10 @@ func main() {
 	mux.HandleFunc("DELETE /api/products/{id}", productHandler.Delete)
 	mux.HandleFunc("POST /api/products/{id}/stock", productHandler.AdjustStock)
 	mux.HandleFunc("GET /api/products/{id}/movements", productHandler.ListMovements)
+
+	mux.HandleFunc("POST /api/orders", orderHandler.Create)
+	mux.HandleFunc("GET /api/orders/{id}", orderHandler.GetByID)
+	mux.HandleFunc("POST /api/orders/{id}/cancel", orderHandler.Cancel)
 
 	srv := &http.Server{
 		Addr:              ":" + port,
